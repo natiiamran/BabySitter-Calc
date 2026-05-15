@@ -1,0 +1,268 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>חישוב שעות בייביסיטר - Pro</title>
+    <style>
+        :root {
+            --bg-color: #0f172a;
+            --card-bg: rgba(30, 41, 59, 0.8);
+            --accent-color: #8b5cf6;
+            --text-primary: #f8fafc;
+            --text-secondary: #94a3b8;
+            --success-color: #10b981;
+        }
+
+        * {
+            box-sizing: border-box;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        body {
+            background-color: var(--bg-color);
+            background-image: radial-gradient(circle at top right, #1e1b4b, transparent);
+            color: var(--text-primary);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100dvh;
+            margin: 0;
+            padding: 15px;
+            /* הגנה על אזורים בטוחים בניידים */
+            padding-bottom: env(safe-area-inset-bottom, 15px);
+        }
+
+        .container {
+            background: var(--card-bg);
+            -webkit-backdrop-filter: blur(15px);
+            backdrop-filter: blur(15px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            border-radius: 20px;
+            padding: 25px;
+            width: 100%;
+            max-width: 380px;
+            box-shadow: 0 20px 40px rgba(0, 0, 0, 0.4);
+        }
+
+        h1 {
+            text-align: center;
+            font-size: 1.4rem;
+            margin-bottom: 20px;
+            background: linear-gradient(to left, #a78bfa, #8b5cf6);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+
+        .input-group {
+            margin-bottom: 18px;
+        }
+
+        label {
+            display: block;
+            margin-bottom: 6px;
+            font-size: 0.85rem;
+            color: var(--text-secondary);
+        }
+
+        input {
+            width: 100%;
+            background: rgba(15, 23, 42, 0.8);
+            border: 1px solid rgba(255, 255, 255, 0.15);
+            border-radius: 12px;
+            padding: 14px;
+            color: white;
+            font-size: 1rem;
+            outline: none;
+            -webkit-appearance: none;
+            touch-action: manipulation;
+        }
+
+        input:focus {
+            border-color: var(--accent-color);
+        }
+
+        .result-card {
+            background: rgba(139, 92, 246, 0.15);
+            border-radius: 16px;
+            padding: 18px;
+            margin-top: 20px;
+            text-align: center;
+            border: 1px solid rgba(139, 92, 246, 0.3);
+            transition: all 0.3s ease;
+        }
+
+        .total-amount {
+            font-size: 2.2rem;
+            font-weight: bold;
+            color: var(--success-color);
+            margin: 5px 0;
+        }
+
+        .total-time {
+            font-size: 0.95rem;
+            color: var(--text-secondary);
+            min-height: 1.2rem;
+        }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h1>חישוב בייביסיטר</h1>
+    
+    <form id="calcForm" novalidate>
+        <div class="input-group">
+            <label for="hourlyRate">מחיר לשעה (₪)</label>
+            <input type="text" id="hourlyRate" inputmode="decimal" value="40">
+        </div>
+
+        <div class="input-group">
+            <label for="startTime">שעת התחלה</label>
+            <input type="time" id="startTime" required>
+        </div>
+
+        <div class="input-group">
+            <label for="endTime">שעת סיום</label>
+            <input type="time" id="endTime" required>
+        </div>
+    </form>
+
+    <div class="result-card">
+        <div class="total-time" id="timeDisplay">הזן שעות לחישוב</div>
+        <div class="total-amount" id="amountDisplay">₪ 0.00</div>
+    </div>
+</div>
+
+<script>
+    const form = document.getElementById('calcForm');
+    const hourlyRateInput = document.getElementById('hourlyRate');
+    const startTimeInput = document.getElementById('startTime');
+    const endTimeInput = document.getElementById('endTime');
+    const timeDisplay = document.getElementById('timeDisplay');
+    const amountDisplay = document.getElementById('amountDisplay');
+
+    // מניעת ריענון דף בלחיצה על Enter במקלדת הנייד
+    form.addEventListener('submit', (e) => {
+        e.preventDefault();
+        document.activeElement.blur(); // סגירת המקלדת
+    });
+
+    // פונקציית עזר לשמירה ב-LocalStorage באופן בטוח
+    function safeStorageSet(key, value) {
+        try {
+            localStorage.setItem(key, value);
+        } catch (e) {
+            console.warn('LocalStorage is disabled or full.');
+        }
+    }
+
+    // פונקציית עזר לשליפה מ-LocalStorage באופן בטוח
+    function safeStorageGet(key) {
+        try {
+            return localStorage.getItem(key);
+        } catch (e) {
+            return null;
+        }
+    }
+
+    // פונקציה לעברית תקינה
+    function formatHebrewTime(hours, minutes) {
+        let hStr = '';
+        if (hours === 1) hStr = 'שעה';
+        else if (hours === 2) hStr = 'שעתיים';
+        else if (hours > 2) hStr = `${hours} שעות`;
+
+        let mStr = '';
+        if (minutes === 1) mStr = 'דקה';
+        else if (minutes === 2) mStr = 'שתי דקות';
+        else if (minutes > 2) mStr = `${minutes} דקות`;
+
+        if (hours === 0 && minutes === 0) return '0 שעות';
+        if (hours === 0) return mStr;
+        if (minutes === 0) return hStr;
+        return `${hStr} ו-${mStr}`;
+    }
+
+    // פונקציית סניטציה - מנקה פסיקים של iOS ומאפשרת רק מספרים ונקודה
+    function cleanRateInput(rawValue) {
+        // המרת פסיק לנקודה
+        let cleaned = rawValue.replace(/,/g, '.');
+        // הסרת כל תו שהוא לא ספרה או נקודה
+        cleaned = cleaned.replace(/[^\d.]/g, '');
+        
+        // מניעת ריבוי נקודות (למשל 40.5.5)
+        const parts = cleaned.split('.');
+        if (parts.length > 2) {
+            cleaned = parts[0] + '.' + parts.slice(1).join('');
+        }
+        
+        return cleaned;
+    }
+
+    function calculate() {
+        const rawRate = hourlyRateInput.value;
+        const cleanRate = cleanRateInput(rawRate);
+        
+        // עדכון השדה רק אם היה שינוי כדי למנוע קפיצות של הסמן (Cursor) בזמן ההקלדה
+        if (rawRate !== cleanRate) {
+            hourlyRateInput.value = cleanRate;
+        }
+
+        const rate = parseFloat(cleanRate) || 0;
+        const start = startTimeInput.value;
+        const end = endTimeInput.value;
+
+        // שמירת מצב זריזה (עם הערך הנקי)
+        safeStorageSet('babysitter_rate', cleanRate);
+        safeStorageSet('babysitter_start', start);
+        safeStorageSet('babysitter_end', end);
+
+        if (!start || !end) {
+            timeDisplay.textContent = 'הזן שעות לחישוב';
+            amountDisplay.textContent = '₪ 0.00';
+            return;
+        }
+
+        let [h1, m1] = start.split(':').map(Number);
+        let [h2, m2] = end.split(':').map(Number);
+
+        let startMinutes = h1 * 60 + m1;
+        let endMinutes = h2 * 60 + m2;
+
+        // טיפול במעבר מעל חצות
+        if (endMinutes < startMinutes) {
+            endMinutes += 1440; 
+        }
+
+        const diff = endMinutes - startMinutes;
+        const hours = Math.floor(diff / 60);
+        const minutes = diff % 60;
+        const total = (diff / 60) * rate;
+
+        timeDisplay.textContent = formatHebrewTime(hours, minutes);
+        amountDisplay.textContent = `₪ ${total.toLocaleString('he-IL', {minimumFractionDigits: 2, maximumFractionDigits: 2})}`;
+    }
+
+    // שחזור נתונים בטעינת הדף
+    window.addEventListener('DOMContentLoaded', () => {
+        const savedRate = safeStorageGet('babysitter_rate');
+        const savedStart = safeStorageGet('babysitter_start');
+        const savedEnd = safeStorageGet('babysitter_end');
+
+        if (savedRate !== null) hourlyRateInput.value = savedRate;
+        if (savedStart) startTimeInput.value = savedStart;
+        if (savedEnd) endTimeInput.value = savedEnd;
+
+        calculate();
+    });
+
+    // האזנה לאירועים
+    [hourlyRateInput, startTimeInput, endTimeInput].forEach(input => {
+        input.addEventListener('input', calculate);
+    });
+</script>
+
+</body>
+</html>
